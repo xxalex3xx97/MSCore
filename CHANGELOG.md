@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.6 - Design crash guard
+
+- **Fixed:** the game crashed (access violation reading 0x110) when a saved design named a class that does not exist, as soon as the design was hovered in the build menu. MSCore now skips such an entry instead of crashing and logs `NULLCLS GUARD ... sites <rva>:<n>` when it does. It covers the 4 places in the design code that can skip an entry, found by pattern, so game updates that move code still match. Tested in game: a design with 12 missing machine classes no longer crashes and the guard logged 40 hits.
+- Other readers of a missing class that have no skip path can still crash; the log shows which site fired. Kill switch: file `Mods/MSCore/nullcls_guard_off.txt`; caps row `nullcls_guard`.
+- The Blueprint Unit / factory site was fixed separately: its `.sav` export no longer writes made-up class paths.
+
 ## 0.9.5 - Clean removal
 
 - **Changed:** Remove is for good. The mod's whole `Mods\<folder>` (and every other `Mods\` folder its package shipped) is deleted, settings, data files and logs included. A folder that still holds another mod's `mscore.mod` is never touched, and MSCore is never removed. The confirm box says so. Save backups under `MSCore\save-backup` are kept.
