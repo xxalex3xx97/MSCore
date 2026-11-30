@@ -3,7 +3,7 @@
 ## 0.9.7 - Combat and refund redirect on by default
 
 - **Changed:** the combat module (API 18+) is now on by default, no marker file needed. Opt out with an empty `Mods\MSCore\combat_off.txt`. API 18 calls return `-2` when the module is disabled.
-- **Changed:** the refund redirect is now on by default. Opt out with `Mods\MSCoreefund_redirect_off.txt`. `refund_redirect_on.txt` is no longer read.
+- **Changed:** the refund redirect is now on by default. Opt out with `Mods\MSCore\refund_redirect_off.txt`. `refund_redirect_on.txt` is no longer read.
 - MSFleet 0.7.0 needs this version (attackers see enemies without `combat_on.txt`).
 
 ## 0.9.6 - Design crash guard
