@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7 - Combat and refund redirect on by default
+
+- **Changed:** the combat module (API 18+) is now on by default, no marker file needed. Opt out with an empty `Mods\MSCore\combat_off.txt`. API 18 calls return `-2` when the module is disabled.
+- **Changed:** the refund redirect is now on by default. Opt out with `Mods\MSCoreefund_redirect_off.txt`. `refund_redirect_on.txt` is no longer read.
+- MSFleet 0.7.0 needs this version (attackers see enemies without `combat_on.txt`).
+
 ## 0.9.6 - Design crash guard
 
 - **Fixed:** the game crashed (access violation reading 0x110) when a saved design named a class that does not exist, as soon as the design was hovered in the build menu. MSCore now skips such an entry instead of crashing and logs `NULLCLS GUARD ... sites <rva>:<n>` when it does. It covers the 4 places in the design code that can skip an entry, found by pattern, so game updates that move code still match. Tested in game: a design with 12 missing machine classes no longer crashes and the guard logged 40 hits.
