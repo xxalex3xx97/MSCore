@@ -2,6 +2,8 @@
 
 # MSCore
 
+[![Buy me a Redbull](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20Redbull&emoji=%E2%98%95&slug=SFidelisFPV&button_colour=5F7FFF&font_colour=ffffff&font_family=Bree&outline_colour=000000&coffee_colour=5F7FFF)](https://www.buymeacoffee.com/SFidelisFPV)
+
 ### Mod loader, updater and shared library for *Main Sequence*
 
 [![Latest release](https://img.shields.io/github/v/release/xxalex3xx97/MSCore?style=for-the-badge&label=release)](https://github.com/xxalex3xx97/MSCore/releases/latest)
