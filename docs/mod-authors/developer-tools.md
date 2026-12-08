@@ -163,6 +163,8 @@ Check names in the file, in order:
 - Combat and ship checks: `ships.threat`, `ships.strafe`, `ships.ballistics`, `ships.estations`, `ships.stshield`, `ships.floaters`, `deveval`, `ships.memwatch`, `ships.ghostdock`, `ships.jumpcancel`, `ships.memprof`, `ships.capture`
 - Fleets, scan, warp and the rest: `fleets.list`, `scan.api`, `warp.sectors`, `warp.pinned`, `docks`, `native.read_docks`, `hacks`, `blocks.status`, `exe size`
 
+`world.key` checks the world key module: hooks armed and the current key, gen and ready (SKIP until a world has started or loaded).
+
 Some names are built from a loop (`export.*`, `native.*`, `world.*`) and show the real name in the file. The exact list depends on the build; read `selfcheck.log` for the names your build wrote.
 
 Not verified: the check list above is taken from the source file, not from a live `selfcheck.log`.
@@ -180,5 +182,5 @@ Read the MSFleet repository docs before you rely on them.
 ## Related
 
 - [API index](/mod-authors/api-index.md)
-- [Native C API](/mod-authors/native-api.md) (`MSCore_api` 34, inventory ids API 33, rock count API 34)
+- [Native C API](/mod-authors/native-api.md) (`MSCore_api` 35, inventory ids API 33, rock count API 34, world key API 35)
 - [Changelog](/changelog.md)
