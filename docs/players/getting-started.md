@@ -31,7 +31,7 @@ If it finds nothing, click **Browse game folder** and pick the `Main Sequence De
 Click **Install/Repair MSCore**. The manager:
 
 - copies the UE4SS files (`dwmapi.dll` and `ue4ss\`) into the game folder;
-- keeps an existing `UE4SS-settings.ini` and only creates it when it is missing;
+- keeps an existing `UE4SS-settings.ini` and only creates it when it is missing (the release copy has the UE4SS console and GUI hidden; players who already have an ini keep theirs and can set `ConsoleEnabled`, `GuiConsoleEnabled` and `GuiConsoleVisible` to `0` themselves);
 - installs MSCore into `ue4ss\Mods\MSCore`;
 - adds the line `MSCore : 1` to `ue4ss\Mods\mods.txt`.
 
@@ -67,6 +67,10 @@ The manager never downloads anything when the game starts. It only checks. Downl
 | **Rollback** | Restores the files kept from the last update of the selected mod. Restart the game after. | Yes |
 | **Remove mod** | Deletes only the files the manager installed for that mod. MSCore cannot be removed this way. | Yes |
 | **Browse game folder** | Lets you pick the `Main Sequence Demo` folder when the manager does not find it. | No (not stated) |
+
+### The manager updates itself
+
+At start the manager looks, in the background, for a newer `MSCoreManager.exe` in the latest release. It downloads it, checks the SHA-256 against the release manifest, swaps itself in (the old file is kept as `MSCoreManager.exe.old` and deleted at the next start) and restarts. Offline or on any error it stays silent and keeps running. It never swaps while an install, update, remove or scrub is running. The check of the SHA-256 against the release manifest only detects a corrupted or truncated download: the manifest comes from the same release as the exe, so it does not protect against a malicious release (the same trust as downloading the manager by hand). The checkbox **Auto-update manager** (on by default, saved in `%APPDATA%\MSCoreManager\manager.ini`) turns it off. `MSCoreManager.exe --self-update` does the same once from the command line.
 
 ## 7. Start the game
 

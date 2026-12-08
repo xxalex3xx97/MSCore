@@ -61,7 +61,7 @@ Do not change inventories or properties directly from a mod (`Inventory:AddItems
 - OBSERVED: the refund is the machine's build cost **plus the contents** of the machine (container items, one item per belt). It goes into the **sender's own inventory**. What does not fit is collected into **one drop object** at the machine.
 - OBSERVED: `bMass` only matters for conveyor belts, where it removes the connected chain.
 - OBSERVED: there is no creative-mode check on a refund.
-- OBSERVED: MSCore 0.7.5 (`msc_refund` detour) redirects refunds and build charges to an `InventoryGroup` of [unit, player]. Verified in game. Off switch: `Mods\MSCore\refund_redirect_off.txt`.
+- OBSERVED: MSCore 0.7.5 (`msc_refund` detour) redirects refunds and build charges to an `InventoryGroup` of [unit, player]. Verified in game. Default OFF; only Blueprint Unit arms it while it builds. Opt-in permanent on: `Mods\MSCore\refund_redirect_on.txt`.
 - INFERRED: the refund target is read once at the start of the refund function. A native hook can replace it.
 - UNKNOWN: whether a refund into another inventory is safe in co-op. A peer without the same change would put the items somewhere else.
 
@@ -78,6 +78,10 @@ Do not change inventories or properties directly from a mod (`Inventory:AddItems
 - OBSERVED: the cost is the net of added minus removed blocks, charged through an `InventoryGroup` of the primary and player inventory. Costs are taken from the primary first. Refunds go to the primary first. If both are full the leftover refund is lost, with no drop object.
 - OBSERVED: the game does not check what the two ids are. They must be real inventory ids.
 - OBSERVED: `Blueprint.Machines` on a station is a snapshot. After you place or remove machines it takes about 20 to 30 seconds to show the change.
+- OBSERVED (MSCore 0.8.0 natives): block-only station edits go through `AddBlockInput` (type id `30`), `RemoveBlockInput` (`31`) and `PendingBlueprintInput` (`33`), each sent to the station as receiver. See [Native C API]({{ site.baseurl }}{% link mod-authors/native-api.md %}#api-5-station-block-commands).
+- Blueprint Unit Station Build (MSCore 0.8.0) uses one apply: `pending(reset)`, `remove_block` for each block in the way, `add_block` for each block of the JSON, then `pending(apply)`. The game nets the cost (removes refund, adds charge, Primary = unit inventory first).
+- OBSERVED: block bounds (`read_block_class`, raw / 65536) are 4x the grid unit horizontally and 2x vertically (probe 2026-11-08). Each box is kept slightly under its size, so an inclusive overlap check does not touch the neighbour.
+- Verified in game 2026-11-08: a 1x1 station placed where a Shipyard side stood, through Blueprint Unit (the side was removed first).
 
 ## 6. Machine configs
 
