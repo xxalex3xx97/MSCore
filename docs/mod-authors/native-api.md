@@ -8,7 +8,7 @@ nav_order: 3
 
 The native part is `MSCore.dll`, installed as `ue4ss\Mods\MSCore\dlls\main.dll`. It exports C functions that other native mods (C++ UE4SS mods) can call with `GetProcAddress`.
 
-**Native API version: 4.** `MSCore_api()` returns `4`. This counter is separate from the Lua API version (3). Check it before you use the other exports. Version 3 added `MSCore_scan`, `MSCore_chunk_hold`, `MSCore_chunk_release` and `MSCore_chunk_ready`. A mod that needs them refuses to load below 3. Version 4 added the factory exports `MSCore_send_typed` to `MSCore_inv_move` (see the API 4 section). A mod that needs them checks `MSCore_api() >= 4`.
+**Native API version: 33.** `MSCore_api()` returns `33`. This counter is separate from the Lua API version (3). Check it before you use the other exports. Version 3 added `MSCore_scan`, `MSCore_chunk_hold`, `MSCore_chunk_release` and `MSCore_chunk_ready`. A mod that needs them refuses to load below 3. Version 4 added the factory exports `MSCore_send_typed` to `MSCore_inv_move` (see the API 4 section). A mod that needs them checks `MSCore_api() >= 4`. Version 5 added the station block natives (`add_block`, `remove_block`, `pending`, `read_block_class`). They are Lua only, so there is no new C export in version 5 (see the API 5 section). Version 6 added `read_docks` (Lua only), the block id column of `read_station`, and its 9th column `mids` (child MachineIDs of each block, comma-separated; see `msc_station.hpp`). Version 7 added `MSCore_chunk_hold2` (radius 0 or 1; see the table row below). Version 8 added `MSCore_class` and `MSCore_scan_rocks`. Version 9 added `MSCore_ship_shields`. Version 10 added the flight exports (see the API 10 section). Version 11 added `MSCore_ship_repair` and `MSCore_ship_repair_need` (API 11 section). Version 12 added `MSCore_stations` (API 12 section). Version 13 added `MSCore_fleet_tags` and `MSCore_fleet_ships` (API 13 section). Version 14 added `MSCore_ship_hull` (API 14 section). Version 15 added `MSCore_ship_mining_caps` and `MSCore_presence_step` (API 15 section). Version 16 added the rock registry exports `MSCore_rockreg_*` (API 16 section). Version 17 added `MSCore_ship_caps` (API 17 section). Version 18 added `MSCore_enemies_near`, `MSCore_ship_fire` and `MSCore_ship_weapon_range` (API 18 section). Version 19 added `MSCore_dock_kind` (API 19 section). Version 20 added `MSCore_spawn_practice_enemy`. Version 21 added `MSCore_ship_threat`. Version 22 added `MSCore_ship_strafe`, `MSCore_ship_strafe_zero` and `MSCore_strafe_tick`. Version 23 added `MSCore_enemy_velocity` and `MSCore_enemy_aim`. Version 24 added `MSCore_enemy_motion`. Version 25 added `MSCore_ship_guns` and `MSCore_sim_rate`. Version 26 added `MSCore_enemy_stations`. Version 27 added `MSCore_floaters`. Version 28 added `MSCore_chunk_stats` (distinct held chunks and owners). Version 29 added `MSCore_station_zones` (API 29 section). Version 33 added `MSCore_ship_inv_ids` and `MSCore_inv_slots` (API 33 section).
 
 Conventions: all exports use the C calling convention and are declared `extern "C"`. Pointers are game `UObject*` values as `void*`. Chunk and location arrays hold 3 `long long` values in `X, Y, Z` order.
 
@@ -18,7 +18,7 @@ Every export, in the order of the groups below. Args are listed without the func
 
 | Export | Args | Returns | What it does | Status |
 |---|---|---|---|---|
-| `MSCore_api` | `void` | `int` (`4`) | Native API version. Check it first. | Not verified in game |
+| `MSCore_api` | `void` | `int` (`33`) | Native API version. Check it first. | Not verified in game |
 | `MSCore_add_input` | `int receiver, void* cmd, wchar_t* err, int errlen` | `int` (1 ok, 0 fail) | Sends `DMSPlayerController.AddInputCommand`. `receiver` = ship id. `cmd` = live input command UObject. Does not apply the ShipMovementInputCommand type id fix that `cmd.send` applies. | In game (MiningBench) |
 | `MSCore_view_send` | `int cid, long long yaw_raw, long long pitch_raw, wchar_t* err, int errlen` | `int` (1 ok, 0 fail) | Sets the view offset. `cid` = PilotConsole ID. `yaw_raw` and `pitch_raw` are raw values, 65536 per degree. | In game (MiningBench) |
 | `MSCore_throttle` | `int sid, int delta, wchar_t* err, int errlen` | `int` (1 ok, 0 fail) | Sends one ShipMovementInputCommand with `DeltaThrottle = delta`. `sid` = ship id. | In game (MiningBench) |
@@ -44,8 +44,10 @@ Every export, in the order of the groups below. Args are listed without the func
 | `MSCore_scan` | `int kind, long long max_age_ms, const char* type, int sys, int loaded_only, MsScanRow* out, int max` | `int` (row total, or `-1` on exception) | `kind`: `0` ship, `1` asteroid, `2` station. `max_age_ms` = cache age in ms, capped at `5000` (`0` rescans now). Served rows are checked for identity (object id, actor, ore ids) but not refreshed. `type` = `NULL` or `""` for no filter; otherwise a case-insensitive match on the row type, object name or any ore name. `sys > 0` keeps one solar system. `loaded_only` (asteroids): only rock actors in the world. Copies `min(total, max)` rows into `out`. `out = NULL` or `max = 0`: count only. Returns `0` rows while the native scan is off (see `MSCore_scan_ok`). | Not verified in game |
 | `MSCore_scan_ok` | `void` | `int` (`1` on, `0` off for this session) | Kill switch state. `0` after a native scan walk faulted: `MSCore_scan` then returns `0` rows, and `MSCore.scan` uses its pure-Lua fallback. Read-only. | Not verified in game |
 | `MSCore_chunk_hold` | `int owner, int sys, const long long* ch3, wchar_t* err, int errlen` | `int` (`0` fail, `1` set, `2` unchanged) | Loads the 3x3x3 chunk cube around `ch3` in system `sys` for `owner`. Each owner holds one cube; a new call moves it. Chunks the player's own zone uses are never set; such a chunk is pending and set by a later call once the player has left the zone (`2` is returned only when nothing was added). | Not verified in game |
+| `MSCore_chunk_hold2` | `int owner, int sys, const long long* ch3, int radius, wchar_t* err, int errlen` | `int` (`0` fail, `1` set, `2` unchanged) | Same as `MSCore_chunk_hold` with `radius`: `1` = 3x3x3 cube, `0` = centre chunk only. Other values fail with `radius must be 0 or 1`. | Not verified in game |
 | `MSCore_chunk_release` | `int owner` | `int` (`1` done, `0` exception) | Drops the owner's cube. `1` also when it had none. | Not verified in game |
 | `MSCore_chunk_ready` | `wchar_t* why, int len` | `int` (`1` ready, `0` not) | `1` when the chunk-hold natives were found by byte pattern. `why` gets the reason otherwise. Read-only. | Not verified in game |
+| `MSCore_chunk_stats` | `int* chunks, int* owners` | `1` ok, `0` fail (both set to 0) | Distinct chunks held and owners with a chunk-hold cube (API 28). Read-only. | Not verified in game |
 | `MSCore_send_typed` | `int receiver, void* cmd, int type_id, wchar_t* err, int errlen` | `int` (1 ok, 0 fail) | Sends `cmd` to `receiver` with AddInputCommand. Writes `type_id` at `cmd+0x28` only when that int is `0`. `type_id` `0` is refused. | Not verified in game |
 | `MSCore_find_buildable` | `const char* dat_name` | `void*` (Buildable UObject, or `NULL`) | Buildable data asset by object name, for example `DAT_Refinery`. First match. | Not verified in game |
 | `MSCore_build_place` | `int station, void* buildable, int x, int y, int height, int rot, const uint8_t* cfg, int cfglen, wchar_t* err, int errlen` | `int` (1 ok, 0 fail) | BuildInput at receiver `0`: `buildable` = `MSCore_find_buildable` result, `AttachTargetID` = `station`, GridTransform (`x`, `y`, `height`, `rot`), identity quat, `MachineConfigData` = `cfg` (`NULL`/`0` = none). Type id `0x2e`. | Not verified in game |
@@ -63,7 +65,7 @@ Receiver `0` is silently dropped by the game; pass the player object's id as rec
 
 Used by the blueprint and factory tools. Source: `cpp\MSCore\msc_factory.hpp`. Ported from the MiningBench factory probe (`bp_send`, `bp_place`), same route and fields.
 
-`read_station` and `read_inventory` are Lua-only (no C export): `MSCoreNative_read_station`, `MSCoreNative_read_inventory`, source `cpp\MSCore\msc_station.hpp`. `MSCoreNative_inv_split` (0.7.6) is the Lua form of `MSCore_inv_split`: returns `true` or `false, err`.
+`read_station`, `read_docks`, `read_inventory`, `read_block_class` and `rename_dock` are Lua-only (no C export): `MSCoreNative_read_station`, `MSCoreNative_read_docks`, `MSCoreNative_read_inventory`, `MSCoreNative_read_block_class`, `MSCoreNative_rename_dock` (`rename_dock(receiverId, text) -> ok, err`, source `cpp\MSCore\msc_rename.hpp`), source `cpp\MSCore\msc_station.hpp`. `MSCoreNative_inv_split` (0.7.6) is the Lua form of `MSCore_inv_split`: returns `true` or `false, err`.
 
 Typed id table (value written at `cmd+0x28`, the int that the flush checks):
 
@@ -88,8 +90,255 @@ Notes:
 - A native fault inside `MSCore_find_buildable` returns `NULL` and logs a line.
 - Not verified in game: all the factory exports above.
 
+## API 5: station block commands
+
+Lua only. Source: `cpp\MSCore\msc_factory.hpp` (`add_block`, `remove_block`, `pending`) and `cpp\MSCore\msc_station.hpp` (`read_block_class`). Lua globals: `MSCoreNative_add_block`, `MSCoreNative_remove_block`, `MSCoreNative_pending`, `MSCoreNative_read_block_class`.
+
+| Input class | Type id | Receiver | Fields (by name) | Lua |
+|---|---|---|---|---|
+| `AddBlockInput` | `30` | station id | Class (BuildingBlockObject class), GridTransform (GridLocation X and Y, Height, GridRotation) | `MSCoreNative_add_block` |
+| `RemoveBlockInput` | `31` | station id | Class, GridTransform (same as above) | `MSCoreNative_remove_block` |
+| `PendingBlueprintInput` | `33` | station id | bApply, bReset, PrimaryInventoryID, PlayerInventoryID, EditingFromBlockID | `MSCoreNative_pending` |
+
+Notes:
+
+- These three have no AttachTargetID field (BPProbe 2026-11-06). Use the station id as receiver, not `0`.
+- `classPath` is the full class path. The class must be a BuildingBlockObject class found by type (UClass). `Default__` objects are refused.
+- `remove_block` drops the first pending entry that matches Class and GridTransform. The block ID is not compared.
+- `pending` takes exactly one of apply or reset. `apply` needs both inventory ids > 0. Never send `0` to Pending.
+- `read_block_class` reads the class defaults by reflection (no offsets). It returns the bounds, the `ItemCost` list and the `bStationBlock` / `bShipBlock` flags. Bounds are raw values, `65536` = 1.0. Probe 2026-11-08: BlockBounds (raw / 65536) are 4x the grid unit horizontally and 2x vertically (Station_01 spans 16, its blocks sit 4 apart). The game keeps each box slightly under its size, so inclusive overlap checks do not touch.
+
 {: .warning }
 **Not for mods:** `start_mod` and `uninstall_mod` are the UE4SS entry points of the DLL. Do not call them.
+
+## API 8: class names and rocks (0.8.10)
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_class` | `const char* logical, wchar_t* out, int n` | `int` (`1` found, `0` unknown or too small) | Game class name for a logical name (asteroid, asteroid_actor, floating_ore, station, player_station, container, container_actor, item_crate, ship). Names live in msc_contract.hpp. |
+| `MSCore_scan_rocks` | `int sys, int loaded_only, out, int max` | `int` (`-2` scan off, `-1` exception, else total rows) | Asteroid rows of one solar system, as `MsScanRow`. Kill switch: `module_disable("scan")`. |
+
+## API 9: ship shields (0.8.12)
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_shields` | `void* ship, int* cur, int* max` | `int` bitmask: `1` cur readable, `2` max readable, `0` none (or ship not alive), `-2` ships module off, `-1` exception | Shield in whole units (raw PNum Value / 65536, floored). `cur` / `max` get `-1` when unreadable. Reads `Shields` / `MaxShields` PNum first, `GetShields` / `GetMaxShields` double when the PNum is missing. Negative or NaN = unreadable. Kill switch: `module_disable("ships")`. Source `cpp\MSCore\msc_ships.hpp`. |
+
+## API 10: flight (0.8.13)
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_flight` | `int sid, int mask, MsFlight* out` | `int` `1` read, `0` ship gone, `-1` exception or a group faulted (module off), `-2` flight module off, `-3` bad size or null out | `out->size` must be `sizeof(MsFlight)` (264). `mask`: `1` POSE, `2` STATE, `4` LIMITS, `8` POWER (OR them). Each value is written only when its read worked; `flags` says which (see the MsFlight table). Kill switch: `module_disable("flight")`. Source `cpp\MSCore\msc_flight.hpp`. |
+| `MSCore_ship_set_throttle` | `int sid, int step, wchar_t* err, int errlen` | `int` (`1` ok, `0` fail) | Writes the `Throttle` IntProperty of ship `sid`. |
+| `MSCore_ship_zero` | `int sid, wchar_t* err, int errlen` | `int` (`1` ok, `0` fail) | `Throttle = 0` and `RotationImpulseInput` X, Y, Z = 0. |
+| `MSCore_ship_console` | `int sid` | `int` (`>0` PilotConsoleObject id, `0` none, `-2` flight off, `-1` exception) | Console matched by `ShipID`, then `ParentID`. |
+| `MSCore_actor_loc` | `void* actor, double* out3` | `int` (`1` ok, `0` fail, `-2` flight off, `-1` exception) | `K2_GetActorLocation` of the actor, in uu. |
+
+### MsFlight (264 bytes)
+
+| Off | Field | Type | Group | Meaning |
+|---|---|---|---|---|
+| 0 | size | int32 | - | set by the caller to `sizeof(MsFlight)` |
+| 4 | flags | int32 | - | `FF_*` bits (below) |
+| 8 | sid | int32 | - | ship id |
+| 12 | sys | int32 | POSE | solar system id (0 when unreadable) |
+| 16 | throttle | int32 | STATE | `Throttle` |
+| 20 | steps | int32 | STATE | `GetThrottleSteps` |
+| 24 | lp_thr | int32 | POWER | `FlightModel.LowPowerThrottle` |
+| 28 | pad | int32 | - | |
+| 32 | ch[3] | int64 | POSE | chunk location |
+| 56 | max_mod_raw | int64 | LIMITS | `GetModifiedMaxSpeed`, raw |
+| 64 | max_base_raw | int64 | LIMITS | `GetMaxSpeed`, raw |
+| 72 | coll_radius_raw | int64 | STATE | `CollisionRadius`, raw |
+| 80 | act_loc[3] | double | POSE | actor location, uu |
+| 104 | fw[3] | double | POSE | actor forward axis |
+| 128 | R[3] | double | POSE | actor right axis |
+| 152 | U[3] | double | POSE | actor up axis |
+| 176 | loc_raw[3] | double | POSE | ship object `Location`, raw (chunk-relative) |
+| 200 | quat[4] | double | POSE | ship `Quat` W, X, Y, Z, divided by 65536 |
+| 232 | grid_prod | double | POWER | `PowerGrid.TotalProduction` |
+| 240 | grid_cons | double | POWER | `PowerGrid.TotalConsumption` |
+| 248 | grid_eff | double | POWER | `PowerGrid.ConsumerEfficiency` |
+| 256 | lp_frac | double | POWER | `FlightModel.MaxLowPowerSpeed` (fraction) |
+
+Flag bits (`FF_*`): 1 ALIVE, 2 HAS_ACTOR (Actor non-null), 4 ACTOR_FRAME, 8 OBJ_POSE (ch, loc_raw, quat), 16 AUTOPILOT (`bAutopilot` true), 32 DOCK_AP (`bDockingAutopilot` true), 64 TRAVELLING (`bTravelling` true), 128 GRID, 256 LP_KNOWN, 512 LP_ON, 1024 LP_LIMITS, 2048 THROTTLE, 4096 STEPS, 8192 COLL (`CollisionRadius` > 0). The three bool bits are set only when true, so a false bool and an unreadable bool look the same.
+
+## API 11: repair
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_repair` | `int sid, int count, int creative, wchar_t* err, int errlen` | `int` (`1` ok, `0` fail) | Sends the game's `RepairFrameInputCommand` (`CreateInputRepair(count, bCreative)`, receiver = ship id) through `AddInputCommand`. `creative` non-zero = free (no repair items used). One item heals 10 Health. Kill switch: `module_disable("repair")`. Source `cpp\MSCore\msc_repair.hpp`. |
+| `MSCore_ship_repair_need` | `int sid` | `int` (`>0` items needed, `0` full hull, `-1` unreadable or exception, `-2` repair module off) | `ceil((GetTotalHull - GetCurrentHull) / 10)`. |
+
+## API 12: station names
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_stations` | `MsStationName* out, int max` | `int` (`n` stations found, `-2` stations module off, `-1` fault or exception) | Writes at most `max` rows into `out` (skipped when `out` is null or `max <= 0`; `n` is still the total, so call once with `NULL, 0` to size the buffer). `MsStationName` = `int32 id, int32 pad, wchar_t name[96]` (200 bytes); `name` is the DisplayName, tab / CR / LF turned into spaces, max 95 chars + NUL, empty when unset. Reads only (no ProcessEvent). Each call does a full scan (the count call and the fill call are two scans). Kill switch: `module_disable("stations")`. Source `cpp\MSCore\msc_stnames.hpp`. |
+
+`MsStationName.pad` flags (Fleet reads them as `player`): bit0 = station class is `BP_StationObject_C` (player station), bit1 = flag valid (set by this build; old builds leave `pad` 0 = unknown).
+
+## API 13: fleets
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_fleet_tags` | `MsFleetTag* out, int max, int max_age_ms` | `int` (`n` tags, `-2` fleets module off, `-1` fault) | `MsFleetTag { int32 id; int32 parent; wchar_t name[96]; }` (200 B). `max_age_ms = 0` rescans now (no cache); otherwise a snapshot younger than `min(max_age_ms, 10000)` is reused. The export has no default: the caller passes it (Lua `fleets_read()` with no argument passes `0`; `mscore_fleets.lua` passes `3000`). Kill switch `module_disable("fleets")`. Source `cpp\MSCore\msc_fleets.hpp`. |
+| `MSCore_fleet_ships` | `MsFleetShip* out, int max, int max_age_ms` | `int` (`n` ships, `-2` fleets module off, `-1` fault) | `MsFleetShip { int32 ship; int32 count; int32 total; int32 pad; int32 tags[8]; }` (48 B). `count` = ids stored (at most 8), `total` = real number of fleet ids, so a ship in 9+ fleets shows 8 ids. Same `max_age_ms` rule, kill switch and source. |
+
+## API 14: ship hull (0.8.15)
+
+Call from the game thread (`MSCore_ship_hull` walks game objects).
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_hull` | `void* ship, int* cur, int* max` | `int` bitmask: `1` cur readable, `2` max readable, `0` none (or ship not alive), `-2` ships module off, `-1` exception | Hull in whole units from `GetCurrentHull` / `GetTotalHull` (int). `cur` / `max` get `-1` when unreadable. Kill switch: `module_disable("ships")`. Source `cpp\MSCore\msc_ships.hpp`. Native API 14. |
+
+## API 15: mining caps and presence debounce (0.8.15)
+
+Call from the game thread (`MSCore_ship_mining_caps` reads game objects). `MSCore_presence_step` is pure and has no game access.
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_mining_caps` | `void* ship` | `int` bitmask: `1` MiningLaser present, `2` ItemScooper present, `0` readable with no mining weapon, `-1` unknown, `-2` ships module off, `-1` also on exception | Reads `DMSPlayerShipObject.Weapons` and matches each weapon's class name (`MiningLaser`, `ItemScooper`). `-1` unknown: ship null or dead, array unreadable, count outside 0..100000, or a native fault (logged once). An empty readable array is `0`, not `-1`. Kill switch: `module_disable("ships")`. Source `cpp\MSCore\msc_weapons.hpp`. Native API 15. |
+| `MSCore_presence_step` | `int bad_n, int listed, int read, int* bad_out` | `int` listed flag `1` / `0` | Debounce for "still in the list". `read`: `1` present, `0` absent, any other value (`-1` unknown) = unknown. `read 1`: bad = 0, listed. Unknown: bad unchanged, keeps `listed`. `read 0`: bad = min(bad_n + 1, 3); a never-listed ship is rejected at once, a listed one is dropped on the 3rd consecutive absent read. `bad_out` may be `NULL`. Source `cpp\MSCore\msc_presence.hpp`. Native API 15. |
+
+## API 18: combat (on by default)
+
+The combat module is ON by default. It is OFF only while the file `Mods\MSCore\combat_off.txt` exists (read at start). While off every export returns `-2` (`MSCore_ship_fire` returns `0`, err `combat off`). Game names (`EnemyShipObject`, `Health`, `ShipFiringInput`) are UNVERIFIED (static RE only); the selfcheck `world.combat` probes them. Source `cpp\MSCore\msc_combat.hpp`, pure logic `msc_combat_logic.hpp`. Kill switch: `module_disable("combat")`. Optional marker `combat_fire_console.txt` sends the fire command to the pilot console instead of the ship.
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_enemies_near` | `int sid, double radius_m, MsEnemy* out, int max` | total enemies within `radius_m` (same system), `-2` combat off, `-1` fault (module off) | `out` gets `min(total, max)` rows nearest first; `out = NULL` or `max = 0` only counts. `MsEnemy` is 48 bytes: `int32 id, sys, hull, pad; double d_m; double rel_m[3]` (enemy minus ship, metres). Snapshot refreshed at most every 500 ms. |
+| `MSCore_ship_fire` | `int sid, int on, wchar_t* err, int errlen` | `1` ok, `0` fail | Primary weapons on / off with `ShipFiringInput`. Sent on change only. Fails closed when the command class or its factory is missing. |
+| `MSCore_ship_weapon_range` | `int sid` | `-1` | STUB: the range formula needs a live probe. `-2` combat off. |
+
+## API 17: ship caps
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_caps` | `void* ship` | `int` bitmask | Bits: `1` MiningLaser, `2` ItemScooper, `4` attack weapon (Cannon, Lance, Missile), `8` auto defence (Turret names, never armed), `16` tractor. `32` reserved (cargo, always 0 for now). `0` readable with no weapon, `-1` unknown, `-2` ships module off. Source `cpp\MSCore\msc_wclass.hpp`. Selfcheck `ships.ship_caps`. |
+
+`MSCore_ship_mining_caps` keeps its API 15 contract (0..3).
+
+## API 19: dock kind
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_dock_kind` | `void* dock` | `int` | `1` industrial, `0` normal, `-1` unknown, `-2` stations module off. Rule in `cpp\MSCore\msc_dockkind.hpp`. Selfcheck `stations.dock_kind`. |
+
+## API 33: inventory ids and slots (invxfer module, read-only, on unless its kill switch is set)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_inv_ids` | `int sid, int* out` (`out[4]`) | `int` | `out` = cargo inventory id (`ship.InventoryID`), WarpDrive inventory id (`ship.WarpDrive.InventoryID`), Blueprint Unit inventory id (lowest-id `BP_BPUnitStoreObj_01`, `0` when none), player inventory id (`DMSPlayerObject.Inventory`). `0` = unknown. Returns `1` read, `0` ship not found, `-1` fault or null `out`, `-2` module off. Read-only, sends nothing. Selfcheck `ships.invxfer`. Not verified in game. |
+| `MSCore_inv_slots` | `int inv_id, wchar_t* buf, int buflen` | `int` | Non-empty slots of one live Inventory. `buf` gets lines `slot\titem\tqty\n` (slot 0-based), wide chars, NUL-terminated. Returns the row count (>= 0), `-1` no such inventory or fault, `-2` module off, `-3` buffer too small or null. Read-only. Not verified in game. |
+
+Moves use `MSCore_inv_move_to` (API 4 section, receiver = player object id). API 33 adds no write export. The game's TRANSFER action (`2`) moves a whole slot and has no amount field, so an exact amount needs the TAKE / PLACE_SINGLE sequence (untested).
+
+## API 32: jump cancel (on unless config.json modules.jump_cancel is false)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_jump_cancel` | `int sid, wchar_t* err, int errlen` | `int` | Clears the armed jump target of ship `sid` (ShipTeleportInput type 51, bClearTarget, CancelJumpTarget). Location, chunk and system are the ship's current values. Quat is the ship's current quat (read before the send), not identity. `1` sent, `0` failed (`err` says why), `-2` module off (kill switch, selftest failed or fault). Game thread. Selfcheck `ships.jumpcancel`. |
+
+## API 31: ghost dock heal (on unless Mods\MSCore\ship_ghost_dock_off.txt exists)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_heal_ship_dock` | `int sid, wchar_t* msg, int n` | `int` | Ship has DockID > 0, no live Dock object with that id, no live Dock prop, not undocking: detach the actor from its attach parent (KeepWorld) and set DockID 0. `1` healed, `0` clean, `-1` ship gone or fault, `-2` module off, `-3` docks not loaded, `-4` detach function missing, `-5` detach did not clear parent, `-6` ship actor not loaded, `-7` needed prop unreadable, `-8` detach rule param missing, `-9` resync move failed. Also heals the undocked ghost (DockID <= 0, dead Dock, not undocking, actor attached): detach, then move the actor to the sim position when > 50 m away (`modules.ghost_resync`). `msg` gets one line. Game thread. Selfcheck `ships.ghostdock`. |
+
+## API 30: dock listed
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_dock_listed` | `void* dock` | `int` | `1` parent station's Docks lists it, `0` parent loaded and does not (removed dock, still in memory), `-1` unknown, `-2` stations module off. Selfcheck `stations.dock_listed`. |
+
+## API 27: floaters (on unless Mods\MSCore\floaters_off.txt exists)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_floaters` | `MsFloaterSec* out, int max` | row count, `-1` fault (module turns off), `-2` module off | Floating ore per sector: one row per sector with at least one floater, count desc then id asc, up to `max` rows. `MsFloaterSec` (40 B): `int32 id, sys, count, pad; int64 ch[3]` (sector chunk). Cached 10 s. Unverified in game: `FloatingOreObject` and its chunk property, see the `PROBE floaters` line (`classes=`, `crates=`). |
+
+## API 26: enemy stations (on unless Mods\MSCore\estations_off.txt exists)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_enemy_stations` | `int sid, double radius_m, MsEnemyStation* out, int max` | total count, `-1` fault (module turns off), `-2` module off | Enemy stations in the system of ship `sid` within `radius_m`, nearest first, up to `max` rows. `MsEnemyStation` (64 B): `int32 id, sys, hull, max_hull, flags, build_pct; double d_m, rel_m[3], radius_m`. `rel_m` = station minus ship, world axes. flags: bit0 alive (hull > 0), bit1 hull unreadable (hull = -1, not targetable), bit2 radius known (else `radius_m = -1`). `build_pct` -1 = unknown. Unverified in game. |
+
+## API 25: ballistics (on unless Mods\MSCore\ballistics_off.txt exists)
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_ship_guns` | `int sid, double* out, wchar_t* err, int errlen` | `1` ok, `0` fail (err says why) | `out[8]` (caller MUST pass 8): `0` bullet speed m/frame, `1` BulletLifetime frames, `2` range m (speed x lifetime, tick independent), `3` TimeBetweenShots frames (`0` unknown), `4` guns in the aim group, `5` distinct speeds, `6` min speed, `7` max speed. Aim group = primary, non-turret weapons with readable BulletSpeed and BulletLifetime; most guns wins, tie = slower speed. Samples the sim rate as a side effect: call every fight tick. Implausible values fail closed. |
+| `MSCore_sim_rate` | `double* tps, int* samples, double* age_s, wchar_t* err, int errlen` | `1` ok, `0` not measured yet (needs firing) or off | Sim ticks per wall second: median of the cannon `LastShotTime` stamp rate. `samples` = rates in the median, `age_s` = seconds since the last update. |
+
+Changed: `MSCore_enemy_velocity` and `MSCore_enemy_motion` convert per-frame values with the measured sim rate instead of 60 (the old 60 made speeds about 2.7x too high). Fallback 22.4 until measured. Selfcheck `ships.ballistics`. PROBE lines: `bullet_gun`, `bullet_speed mixed=1` (two speeds in one group), `sim_rate`.
+
+## API 16: rock registry (0.8.15)
+
+One shared table of every resource asteroid, seeded from the save objects (class `SmallResourceAsteroidObject`), nearest to the ships first, cached on disk, kept current by a delete listener. Mods read it through these exports instead of walking the game. Source `cpp\MSCore\msc_rockreg.hpp` (game side) and `cpp\MSCore\msc_rockreg_logic.hpp` (pure logic, unit test `tests\test_rockreg.cpp`).
+
+Rules for every export:
+
+- **Game thread only.**
+- **Units: metres.** Frame = `chunk * 2048 + loc_raw / 65536`, which equals the actor location in uu divided by 100. `MsRegShip.p` and `.q` and every `double[3]` argument use that frame. Radii are metres too.
+- **Snapshot per call.** Each call reads the table as it is at that moment. The table changes only inside `MSCore_rockreg_feed` (the tick), so results do not change between two calls without a feed in between; keep the `out` rows, do not keep pointers.
+- **Kills.** A rock dies only when its save object is confirmed gone: the delete listener saw it freed, or an alive check failed while the world read has been OK for 4 ticks in a row. A seed pass that saw under half of the known rocks is retried; if it stays incomplete after 3 tries it is accepted but kills nothing and does not write the cache.
+- **World change.** When a different world is loaded (menu to game, save load) the table is emptied and re-seeded; `MsRegState.alive` drops to 0 and `world_wait` is set for a few seconds. A seed pass that sees fewer than half of the known rocks is treated as incomplete: nothing is killed and it is retried.
+- **Bad numbers.** Positions and boxes must be finite with every component within 1e12 m, else the call returns 0 (a feed ship with a bad `p` is dropped, a bad `q` clears `has_seg`). Lengths (`max_m`, `margin_m`, `unknown_rad_m`, report radius) are clamped to 0..1e12, so a huge number means "no limit"; NaN returns 0. A box with `lo > hi` on an axis returns 0.
+- **`-2`** = the `rockreg` module is off (caps row `rockreg`: off after a native fault, a selftest layout mismatch, or when `rocks` is off) or MSCore has not registered its caps yet at startup (keep calling; do not treat the first `-2` as permanent). **`-1`** = exception inside MSCore (the module is then also off). Every body runs under SEH; a fault turns the module off for the session.
+- Rock ids are the save object ids (`ObjectId` of the rock actor).
+- Cache file `<MSCore mod folder>\rockreg\RockRegCache.bin`. The per-mod `MiningRegistryCache.bin` files of older mining / Fleet builds are orphaned and safe to delete.
+
+**Feed protocol.** MSCore has no frame hook for the registry. Every mod that uses it calls `MSCore_rockreg_feed` from its own frame loop about every 0.25 s, with its `owner` id (**1 = standalone mining mod, 2 = Fleet**), its ships (position in metres, system id, optional approach segment to a rock centre `q`) and the rock ids its ships target. MSCore keeps the last feed per owner, merges the feeds younger than 2000 ms (ships by `sid`, targets as a set) and runs one registry tick when at least 200 ms passed since the last one, so two mods fed together still tick once. A mod that stops feeding drops out of the merge after 2 s. The first feed after the game start waits about 5 s for the world, then seeds (about 3.5 min for 100k rocks without a cache, seconds with one). Until `MSCore_rockreg_area_ready` says 1 for an area, only rocks already seeded are known there.
+
+| Export | Signature | Returns | Notes |
+|---|---|---|---|
+| `MSCore_rockreg_feed` | `int owner, const MsRegShip* ships, int n, const int* targets, int nt` | `1` | Stores the feed and runs the tick when due. `ships` and `targets` may be `NULL` with `n`/`nt` 0. |
+| `MSCore_rockreg_state` | `MsRegState* out` | `1` | Fills the state struct. |
+| `MSCore_rockreg_get` | `int id, MsRegRock* out` | `1` found (dead rocks too: check `flags` bit 0), `0` unknown | |
+| `MSCore_rockreg_box` | `int sys, const double lo[3], const double hi[3], MsRegRock* out, int max` | total alive rocks in the box | `out` gets `min(total, max)` rocks; `out = NULL` or `max = 0` counts only and writes nothing (size probing is supported). |
+| `MSCore_rockreg_seg` | `int sys, const double a[3], const double b[3], double margin_m, MsRegRock* out, int max` | total alive rocks whose centre is within `margin_m` of the segment a to b | Same `out` rule (`out = NULL` or `max = 0` counts only, writes nothing). The path check uses it. |
+| `MSCore_rockreg_nearest_n` | `int sys, void* item, const double p[3], const int* skip_ids, int nskip, double max_m, int n, MsRegRock* out, double* dist_out` | count (nearest first) | `item` = Item `UObject*`: only rocks holding that ore (matched by display name); an item no rock holds returns 0 rocks. `item = NULL`: any ore. `max_m` must be > 0. `skip_ids` may be `NULL`. `dist_out` (may be `NULL`) gets the centre distances in metres. `n` is capped at 64 and only the first 256 `skip_ids` are used. |
+| `MSCore_rockreg_nearest_surface` | `int sys, const double p[3], int skip_id, double unknown_rad_m, MsRegRock* out, double* surf_m` | `1` found, `0` none | Smallest `centre distance - radius`. A radius not read yet counts as `unknown_rad_m`. `skip_id > 0` is left out. `surf_m` may be `NULL`. |
+| `MSCore_rockreg_area_ready` | `int sys, const double p[3]` | `1` seeded, `0` not yet | `1` when the chunk of `p` and its neighbours lie inside a seeded zone (every save there is read). |
+| `MSCore_rockreg_report` | `int kind, int sys, const double p[3], double arg, wchar_t* out, int len` | `1` | Writes a report file to `<MSCore mod folder>\rockreg` and a one-line text to `out` (may start with `error`). `kind` 0 dump around `p` (`RockRegDump.txt`), 1 query (`arg` = radius m, `RockRegQuery.txt`), 2 check (`arg` = n rocks, `RockRegCheck.txt`: registry vs loaded actor positions). |
+
+Radius reads happen lazily for rocks near a ship or a targeted rock, so `flags` bit 1 may be 0 (`rad_m` is then 0).
+
+### MsRegRock (48 bytes)
+
+| Offset | Field | Type | Notes |
+|---|---|---|---|
+| 0 | `id` | `int32_t` | Save object id. |
+| 4 | `sys` | `int32_t` | Solar system id. |
+| 8 | `flags` | `int32_t` | bit 0 alive, bit 1 radius known. |
+| 12 | `pad` | `int32_t` | |
+| 16 | `c` | `double[3]` | Centre, metres. |
+| 40 | `rad_m` | `double` | Radius, metres (valid when bit 1). |
+
+### MsRegShip (64 bytes)
+
+| Offset | Field | Type | Notes |
+|---|---|---|---|
+| 0 | `sid` | `int32_t` | Ship save id. |
+| 4 | `sys` | `int32_t` | Solar system id (0 = unknown, the ship is ignored for seeding). |
+| 8 | `has_seg` | `int32_t` | Non-zero: `q` is valid (approach to a rock centre). |
+| 12 | `pad` | `int32_t` | |
+| 16 | `p` | `double[3]` | Ship centre, metres. |
+| 40 | `q` | `double[3]` | Approach target, metres. |
+
+### MsRegState (40 bytes)
+
+| Offset | Field | Type | Notes |
+|---|---|---|---|
+| 0 | `world_ok` | `int32_t` | A game world is loaded. |
+| 4 | `world_wait` | `int32_t` | World changed; the next seed waits a few seconds. |
+| 8 | `seeding` | `int32_t` | A seed pass runs. |
+| 12 | `near_done` | `int32_t` | Phase A of the pass (rocks near the ships) is read. |
+| 16 | `rocks` | `int64_t` | Rows in the table (dead included). |
+| 24 | `alive` | `int64_t` | Alive rocks. |
+| 32 | `version` | `uint64_t` | Bumped on every add, kill and revive. |
 
 ## Error convention
 
@@ -233,6 +482,28 @@ if (view_send && !view_send(cid, 0, 0, err, 256)) {
 ```
 
 `cid` is the pilot console id (`ID` property) of the ship's `PilotConsoleObject`.
+
+## API 29: station zones (on unless Mods\MSCore\stshield_off.txt exists)
+
+| Export | Arguments | Returns | What | Verified |
+|---|---|---|---|---|
+| `MSCore_station_zones` | `MsStationZone* out, int max` | total count, `-1` fault (module turns off), `-2` module off | Player stations only (class BP_StationObject_C; abandoned stations and NPC outposts are excluded) in all systems, ordered by id, up to `max` rows. `MsStationZone` (48 B): `int32 id, sys; double pos[3], extent_m, range_m`. `pos` = station centre in absolute metres (same frame as the rock registry: chunk * chunk size + Location / 65536). `extent_m` and `range_m` are `-1` when unknown. `range_m` is `-1` (the shield bubble radius is fixed by the calling mod). A station without a readable Location gets no row. | Not verified in game |
+
+## API 10 to 24: world pause, combat, strafe, threat
+
+Added to the export list from the source (`cpp\MSCore\dllmain.cpp`). Not verified in game unless marked.
+
+| Export | Args | Returns | Notes |
+|---|---|---|---|
+| `MSCore_world_paused` | `void` | `1` paused, `0` running, `-1` unknown or exception, `-2` world module off | API 10. Only `1` means paused. Kill switch `module_disable("world")`. |
+| `MSCore_spawn_practice_enemy` | `int sid, wchar_t* err, int errlen` | `1` ok, `0` fail | API 20. Combat. Uses the game's own creative enemy command near ship `sid`. Off with `Mods\MSCore\combat_off.txt`. |
+| `MSCore_ship_threat` | `int sid, double range_m, int* hostile_n, int* far_n, int* in_combat, double* nearest_d_m` | `1` ok, `0` fail or off | API 21. `IsShipInCombat` and `TargettedBy` of ship `sid`. `hostile_n` within `range_m`, `far_n` beyond or unresolved, `nearest_d_m` -1 when none. Any out pointer may be `NULL`. Kill switch `module_disable("threat")`. The source comment names the off file with a garbled name; check the code before you rely on it. |
+| `MSCore_ship_strafe` | `int sid, int axis, double value, wchar_t* err, int errlen` | `1` ok, `0` fail | API 22. `axis` 0 = right (+) / left (-), 1 = up (+) / down (-). `value` -1..1; `|value| > 0.3` pushes, magnitude is ignored (unverified). Right = `StrafeImpulse` Y, up = X (live-verified per source). Call `MSCore_strafe_tick` about once a second; a strafe not refreshed for 10 s is zeroed. Off with `Mods\MSCore\strafe_off.txt`. |
+| `MSCore_ship_strafe_zero` | `int sid` | `1` ok, `0` fail | API 22. Both axes to 0. |
+| `MSCore_strafe_tick` | `void` | zeroed ship count, `-1` fault | API 22. Watchdog: zeroes strafes older than 10 s and forgets gone ships. |
+| `MSCore_enemy_velocity` | `int enemy_id, double* v_mps, double* v_per_frame, wchar_t* err, int errlen` | `1` ok, `0` fail | API 23. Needs combat on. `v_mps[3]` in metres per second, converted with the measured sim rate (fallback 22.4 ticks/s). `v_per_frame` may be `NULL`. |
+| `MSCore_enemy_aim` | `int enemy_id, double* out, wchar_t* err, int errlen` | `1` ok, `0` fail | API 23. `out[4]` must hold 4 doubles: `AlignmentToTarget`, `RequiredAlignmentToFire` (0..1), `AttackDistance` m, `ReleaseTargetDistance` m. Missing property = -1. |
+| `MSCore_enemy_motion` | `int sid, int enemy_id, double* out, wchar_t* err, int errlen` | `1` ok, `0` fail | API 24. `out[14]` must hold 14 doubles (see the source comment for each slot). Missing property = -1. Target position is relative to ship `sid`, 1e30 when unreadable. Rotation speed unit is unverified. |
 
 ## Gotchas
 

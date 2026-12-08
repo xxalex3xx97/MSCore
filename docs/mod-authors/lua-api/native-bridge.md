@@ -13,7 +13,7 @@ nav_order: 8
 
 | Function | Args | Returns | Notes |
 |---|---|---|---|
-| `native.version` | `()` | string | The native version (`"0.7.6"`). |
+| `native.version` | `()` | string | The native DLL version string. |
 | `native.alive` | `(obj)` | boolean | `false` for `nil`, numbers and dead objects. |
 | `native.send_cmd` | `(receiver, cmd)` | `ok, err` | Sends a command. |
 | `native.view_send` | `(cid, yawDeg, pitchDeg)` | `ok, err` | Sets the view offset. |
@@ -34,12 +34,22 @@ nav_order: 8
 | `native.scan` | `(kind, max_age_ms, type, sys, loaded_only)` | string | One line per row, `\n` ended. Numbers as in `MSCore_scan`. Use `MSCore.scan` instead; it parses the lines. |
 | `native.chunk_hold` | `(owner, sys, X, Y, Z)` | `ok, err` | Holds the chunk cube for `owner`. `ok` is true for a set and for an unchanged cube. |
 | `native.chunk_release` | `(owner)` | boolean | Drops the owner's cube. |
-| `native.read_station` | `(stationId)` | `ok, text` | Raw station text (one `B` or `M` line per block or machine, tab separated). Prefer `factory_native.read_station`. |
+| `native.read_station` | `(stationId)` | `ok, text` | Raw station text (one `B` or `M` line per block or machine, tab separated). 0.8.0: `B` lines have a 7th column, the full class path. 0.8.3: an 8th column, the BlockID (-1 unreadable), and a 9th column `mids` (child MachineIDs, comma-separated, empty when none). Prefer `factory_native.read_station`. |
+| `native.read_docks` | `(stationId)` | `ok, text` | 0.8.3. Raw dock text, one `D` line per Dock whose ParentID is the station: `machine_id, block_id, parent_id, class, display_name, raw_id`. Prefer `factory_native.read_docks` (rows). |
+| `native.rename_dock` | `(receiverId, text)` | `ok, err` | 0.8.3 build 3. Renames the dock with MachineID `receiverId` to `text` (UTF-8, 1-200 chars). Native `SetTextInputCommand.CreateInputSetText` + `AddInputCommand`; the FText never reaches Lua. Prefer `factory_native.rename_dock`. |
+| `factory_native.rename_ship` | `(shipId, text)` | `ok, err` | Lua-only wrapper over `native.rename_dock`: ships take the same command with the ship id as receiver. Needs a positive number id and a non-empty string. The new name shows after the next ship scan. |
 | `native.read_inventory` | `(invId)` | `ok, text` | Raw inventory text (one `S` line per slot: `S item amount max`, `item` empty for an empty slot). Prefer `factory_native.read_inventory`. |
 | `native.inv_split` | `(invId, src, amount, dst)` | `true` or `false, err` | 0.7.6: move `amount` items from slot `src` to empty slot `dst` of the same Inventory. Slots are 0-based. Local edit, not a game command (co-op desync, single-player only). Prefer `factory_native.inv_split`, which returns `true` or `nil, err`. |
+| `native.add_block` | `(station, classPath, gx, gy, h, rot)` | `ok, err` | 0.8.0: AddBlockInput (type id `30`) to the station. `classPath` is the full class path from a `B` line. Prefer `factory_native.add_block`. |
+| `native.remove_block` | `(station, classPath, gx, gy, h, rot)` | `ok, err` | 0.8.0: RemoveBlockInput (type id `31`), same args as `add_block`. Removes the first pending entry matching class, X, Y, Height and Rotation. Prefer `factory_native.remove_block`. |
+| `native.pending` | `(station, apply, reset, primary, player, editing)` | `ok, err` | 0.8.0: PendingBlueprintInput (type id `33`). `apply` and `reset` are `0` or `1`, exactly one set. `apply` needs `primary` and `player` > 0. `editing` is a block id or `0`. Prefer `factory_native.pending`. |
+| `native.read_block_class` | `(classPath)` | `ok, text` | 0.8.0: class defaults of one BuildingBlockObject class (`K` line, then one `I` line per cost item). Prefer `factory_native.read_block_class`. |
+| `MSCoreNative_designer_guard` / `MSCoreNative_designer_guard_status` (globals, not `native.*` fields) | `(bool)` / `()` | string | Workaround for a game crash (Designer `IsBlockAvailable` reads a null block class, 0x110). The native module patches the function in memory at start; `designer_guard(false)` restores the original bytes with one interlocked 8-byte store (kill switch), `true` re-verifies and installs again (works after a kill switch). Status text is `on target=0x... blocked=<n>`, `off: <why>`, `restore failed: ...` (the restore write failed, the guard is still on) or `COMPAT designer_guard failed: <why>`. Off at start with the file `Mods/MSCore/designer_guard_off.txt`. Lua side: `MSCore.designer.caps()/status()/disable(why)` (`disable` returns true only when the native restore succeeded; otherwise it prints the failure and stays on), `MSCore.module_disable('designer_guard')`. |
 | `native.refund_enable` | `(bool)` | string | Probe log switch: `true` validates, installs the hooks and turns the `PROBE ...` log lines on; `false` turns them off. Default off (also on when `Mods/MSCore/refund_probe.txt` exists). Returns the status. |
-| `native.redirect_enable` | `(bool)` | string | 0.7.5: Blueprint Unit refund / build-charge redirect. **On by default** at MSCore start when the load validation passes; `false` (or the file `Mods/MSCore/refund_redirect_off.txt`) turns it off. Returns the status. |
-| `native.redirect_status` / `native.refund_status` | `()` | string | `off`, `on: redirect=on probe_log=off groups=yes` or `COMPAT refund failed: <why>`. |
+| `native.redirect_enable` | `(bool)` | string | 0.7.5 (default OFF): Blueprint Unit refund / build-charge redirect. Off at MSCore start; `true` turns it on, `false` turns it off. Blueprint Unit calls `true` only while it builds. A Lua `true` arms an auto-off (BPU renews it about every 4 s while its run is active). A Lua `false` while armed only starts draining: the redirect stays on until 8 s after the last redirected refund or charge (log `REDIRECT auto-off (idle 8 s)`; hard cap 600 s after the last `true`). Status shows `draining`. At start it is on only with the file `Mods/MSCore/refund_redirect_on.txt` (permanent on, opt-in). Returns the status. |
+| `MSCoreNative_option` | `(key)` | boolean | Current value of a config.json key (e.g. `modules.memfix`, `dev.eval`), re-read on each call. `true` only when the key is `true`. Global, not a `native.*` field. |
+| `native.jump_cancel` | `(sid)` | `ok, err` | API 32. Clears the armed jump target of ship `sid` (CancelJumpTarget). Fails with `jump_cancel module off` when the kill switch is set. |
+| `native.redirect_status` (global `MSCoreNative_refund_status` also exists; no `native.refund_status` field) | `()` | string | `off`, `on: redirect=on probe_log=off groups=yes` or `COMPAT refund failed: <why>`. |
 | `native.redirect_stats` | `()` | string | `refund=<n> refund_fallback=<n> charge=<n> skipped=<n> group_made=<n> group_fail=<n> errors=<n>`. |
 | `native.refund_log` | `()` | string | Last 200 log lines (`REDIRECT refund ...`, `REDIRECT charge ...`, `COMPAT ...`, and `PROBE ...` when the probe is on). |
 
