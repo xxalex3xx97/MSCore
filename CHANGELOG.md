@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.3 - Verified on game build 149385728
+
+- **Changed:** verified game build is now 149385728 (game update 2026-12-19). No code change. Selfcheck on the new build: 106 ok, 0 broken; the exe size check reports the new size as expected.
+
 ## 0.10.2 - world key (API 35)
 
 - **New:** API 35 `MSCore_world_key(buf, cap, gen, ready)` and Lua `MSCore.world.key()` / `MSCore.world.gen()`: which save is loaded (slot name without `-Autosave`, `_S`, `_M`, lowercased, odd characters as `%XX`), a change counter, and a ready flag that is 0 while a save loads. A new game is `_new` until its first non-autosave save. Also written to `Mods\MSCore\world_key.txt`. Kill switch `module_disable("worldkey")`. Reads the game by reflection and hooks (no patterns). Verified in game: hooks armed, key from the save slot, ready after load. Not yet seen: the SaveGame / StartNewGame path and the `_new` rename.
